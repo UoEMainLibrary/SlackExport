@@ -8,7 +8,7 @@ Two scripts:
 
 In order for this to work, you need two things
 
-1. requests library in python
+1. requests Python library
 2. a user token in Slack
 
 To get the latter, follow these steps
