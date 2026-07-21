@@ -1,0 +1,146 @@
+import requests, json, time, os
+import re
+from datetime import datetime, timezone
+from html import unescape
+
+# ======= CONFIGURE YOUR TOKEN HERE =======
+TOKEN = ""  # DO NOT share publicly
+HEADERS = {"Authorization": f"Bearer {TOKEN}"}
+
+# Folder to save the exported messages
+EXPORT_DIR = "slack_channel_export"
+os.makedirs(EXPORT_DIR, exist_ok=True)
+
+def build_user_lookup():
+    lookup = {}
+    cursor = None
+
+    while True:
+        params = {"limit": 200}
+        if cursor:
+            params["cursor"] = cursor
+
+        users_resp = requests.get(
+            "https://slack.com/api/users.list",
+            headers=HEADERS,
+            params=params
+        ).json()
+
+        if not users_resp.get("ok"):
+            raise Exception(f"Error fetching users: {users_resp}")
+
+        for member in users_resp.get("members", []):
+            user_id = member.get("id")
+            if not user_id:
+                continue
+            profile = member.get("profile", {})
+            handle = (
+                profile.get("display_name")
+                or profile.get("real_name")
+                or member.get("real_name")
+                or member.get("name")
+                or user_id
+            )
+            lookup[user_id] = handle
+
+        cursor = users_resp.get("response_metadata", {}).get("next_cursor")
+        if not cursor:
+            break
+
+    return lookup
+
+def resolve_sender(msg, user_lookup):
+    user_id = msg.get("user")
+    if user_id:
+        return user_lookup.get(user_id, user_id)
+    return msg.get("username") or msg.get("bot_id") or "unknown"
+
+def format_ts(ts_value):
+    try:
+        return datetime.fromtimestamp(float(ts_value), tz=timezone.utc).isoformat()
+    except (TypeError, ValueError):
+        return ""
+
+def clean_text(text_value, user_lookup):
+    cleaned = unescape(text_value or "")
+    cleaned = cleaned.replace("’", "'").replace("‘", "'")
+    cleaned = cleaned.replace("\\n", "\n")
+    cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
+
+    def replace_user_mention(match):
+        user_id = match.group(1)
+        label = match.group(2)
+        if label:
+            return f"@{label}"
+        return f"@{user_lookup.get(user_id, user_id)}"
+
+    cleaned = re.sub(r"<@([A-Z0-9]+)(?:\|([^>]+))?>", replace_user_mention, cleaned)
+    cleaned = re.sub(r"<#([A-Z0-9]+)\|([^>]+)>", r"#\2", cleaned)
+    cleaned = re.sub(r"<!([a-zA-Z0-9_]+)(?:\|([^>]+))?>", r"@\1", cleaned)
+    cleaned = re.sub(r"<(https?://[^>|]+)\|([^>]+)>", r"\2 (\1)", cleaned)
+    cleaned = re.sub(r"<(https?://[^>]+)>", r"\1", cleaned)
+    cleaned = re.sub(r"<mailto:([^>|]+)\|([^>]+)>", r"\2", cleaned)
+
+    return cleaned
+
+USER_LOOKUP = build_user_lookup()
+
+# ======= GET LIST OF CHANNELS YOU ARE IN =======
+channel_list_resp = requests.get(
+    "https://slack.com/api/users.conversations",
+    headers=HEADERS,
+    params={"types": "public_channel,private_channel", "limit": 1000}
+).json()
+
+if not channel_list_resp.get("ok"):
+    raise Exception(f"Error fetching channels: {channel_list_resp}")
+
+for channel in channel_list_resp["channels"]:
+    channel_id = channel["id"]
+    channel_name = channel.get("name", channel_id)
+    all_messages = []
+    cursor = None
+
+    print(f"Fetching messages for channel #{channel_name} ({channel_id})...")
+
+    while True:
+        params = {"channel": channel_id, "limit": 200}
+        if cursor:
+            params["cursor"] = cursor
+
+        resp = requests.get(
+            "https://slack.com/api/conversations.history",
+            headers=HEADERS,
+            params=params
+        ).json()
+
+        if not resp.get("ok"):
+            print(f"Error fetching messages for #{channel_name}: {resp}")
+            break
+
+        messages = [
+            {
+                "user": resolve_sender(msg, USER_LOOKUP),
+                "text": clean_text(msg.get("text"), USER_LOOKUP),
+                "timestamp": format_ts(msg.get("ts")),
+            }
+            for msg in resp.get("messages", [])
+        ]
+        all_messages.extend(messages)
+
+        cursor = resp.get("response_metadata", {}).get("next_cursor")
+
+
+        if not cursor:
+            break
+        time.sleep(1)  # avoid rate limits
+
+    # Slack returns newest first; reverse to oldest first.
+    all_messages.reverse()
+
+    # Save channel history to JSON
+    filename = os.path.join(EXPORT_DIR, f"channel_{channel_name}.json")
+    with open(filename, "w", encoding="utf-8") as f:
+        json.dump(all_messages, f, indent=2, ensure_ascii=False)
+
+    print(f"Saved {len(all_messages)} messages for #{channel_name} to {filename}")
