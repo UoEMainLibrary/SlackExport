@@ -1,5 +1,7 @@
 Two scripts:
+
 export_im.py exports all Slack instant messages into a directory called slack_dm_export. Files named dm_with_username.json for 121 chats and mpim_with_mpdm_username_username_username.json for multi-person.
+
 export_channels.py exports all Slack channels into a directory called slack_channel_export. Files named channel_channelname.json
 
 In order for this to work, you need two things
