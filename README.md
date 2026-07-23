@@ -18,20 +18,22 @@ To get the latter, follow these steps
 - open_in_new
 - Click Create New App
 - Choose From scratch
-- Pick your app name and the workspace you want to install it to
+- Pick your app name and the workspace you want to install it to (Digital Library)
 
 2. Configure OAuth & Permissions (user scopes)
 - In the left sidebar, go to OAuth & Permissions
 - Scroll to Scopes
-- Under User Token Scopes, click Add an OAuth Scope
+- Under **User Token** Scopes, click Add an OAuth Scope
 - Add the user-level scopes you need (examples):
 -- users:read (read user info)
--- chat:write (send messages as the authenticated user, where permitted)
--- channels:history, im:history, etc. (read message history, if needed)
-- If you instead add scopes under Bot Token Scopes, you’ll get a bot token (xoxb-...), not a user token.
+-- im:read, im:history
+-- mpim:read, mpim:history
+-- channels:read, channels:history
+-- groups:read, groups:history
+- If you instead add scopes under Bot Token Scopes, you’ll get a bot token (xoxb-...), not a user token (xoxp-...) and it won't work!
 
 3. Install the app to your workspace
-- Still in OAuth & Permissions, click Install to Workspace
+- Still in OAuth & Permissions, click Install to (Workspace)
 - Review the permissions screen
 - Click Allow
 
@@ -39,7 +41,7 @@ To get the latter, follow these steps
 After installation:
 - Go back to OAuth & Permissions
 - Look for OAuth Tokens for Your Workspace
-- Copy the User OAuth Token (usually starts with xoxp-...)
+- Copy the User OAuth Token (starts with xoxp-...)
 
 5. Copy the token into your scripts above 
  ======= CONFIGURE YOUR TOKEN HERE =======
